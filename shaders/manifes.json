@@ -1,0 +1,14 @@
+{
+  "shaders": [
+    {
+      "file": "raymarch_step1.wgsl",
+      "name": "Step 1: Data Pipeline",
+      "description": "Sphère contrôlée par le CPU (Binding 1)"
+    },
+    {
+      "file": "mouse.wgsl",
+      "name": "Test: Mouse Input",
+      "description": "Shader de test"
+    }
+  ]
+}
