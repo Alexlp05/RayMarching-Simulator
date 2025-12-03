@@ -3,214 +3,531 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Projet WebGPU - Step 1</title>
+    <title>WebGPU RayMarching - Physics & Torus</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css"
-    />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/mode/simple.min.js"></script>
     <style>
-      .cm-s-gruvbox-dark-hard.CodeMirror { background-color: #1d2021; color: #ebdbb2; height: 100%; }
-      .cm-s-gruvbox-dark-hard .CodeMirror-gutters { background-color: #1d2021; border-right: 1px solid #3c3836; }
-      .CodeMirror-scroll { height: 100%; overflow-y: auto !important; overflow-x: auto !important; }
-      #code-editor-container { height: 100%; display: flex; flex-direction: column; }
-      #code-editor-container .CodeMirror { flex: 1; min-height: 0; }
+      .cm-s-gruvbox-dark-hard.CodeMirror { background-color: #1d2021; color: #ebdbb2; height: 100%; font-family: 'Fira Code', monospace; }
+      .CodeMirror-scroll { overflow-y: auto !important; overflow-x: auto !important; }
+      input[type=range] { -webkit-appearance: none; width: 100%; background: #3c3836; height: 4px; border-radius: 2px; outline: none; }
+      input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: #fe8019; border-radius: 50%; cursor: pointer; transition: transform 0.1s; }
+      input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+      .panel-section { border-bottom: 1px solid #3c3836; padding: 12px; transition: background 0.2s; }
+      .panel-section.selected { background: #3c383655; border-left: 3px solid #fe8019; }
+      .panel-title { font-weight: bold; color: #fabd2f; margin-bottom: 8px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
     </style>
   </head>
-  <body class="font-mono bg-gray-900 text-white overflow-hidden">
-    <div id="container" class="flex w-screen h-screen portrait:flex-col landscape:flex-row">
-      <div id="canvas-container" class="relative flex items-center justify-center bg-black portrait:w-full portrait:h-1/2 landscape:w-1/2 landscape:h-full">
-        <canvas id="canvas" class="block"></canvas>
-        <div id="error-message" class="absolute bottom-2.5 left-2.5 right-2.5 text-red-500 text-xs bg-black/80 p-1.5 rounded hidden max-h-24 overflow-y-auto z-10"></div>
-      </div>
-      <div id="editor-container" class="flex flex-col bg-gray-800 portrait:w-full portrait:h-1/2 landscape:w-1/2 landscape:h-full">
-        <div class="p-2.5 font-bold flex flex-col gap-2" style="background: #1d2021; border-bottom: 1px solid #3c3836;">
-          <div class="flex items-center justify-between gap-2">
-            <span>[WGSL] Shader Editor</span>
-            <select id="shader-selector" class="px-2 py-1 text-sm rounded bg-[#3c3836] border border-[#665c54]">
-              <option value="">-- Charger Shader --</option>
-            </select>
-          </div>
-          <div class="flex items-center justify-between gap-3 text-sm">
-            <div><span style="opacity: 0.5">FPS:</span> <span id="fps">0</span></div>
-            <button id="compile-btn" class="px-3 py-1 rounded bg-green-700 hover:bg-green-600 transition-colors">Compile (Ctrl+Enter)</button>
-          </div>
-        </div>
-        <div class="flex flex-1 overflow-hidden">
-          <div id="code-editor-container" class="flex-1 overflow-hidden">
-            <textarea id="code-editor"></textarea>
-          </div>
-          <div id="uniforms-panel" class="flex w-[250px] border-l border-[#3c3836]" style="background: #1d2021">
-            <div id="panel-content" class="flex-1 flex flex-col overflow-hidden">
-              <div class="p-2 font-bold border-b border-[#3c3836]">Uniforms</div>
-              <div class="flex-1 overflow-y-auto p-3">
-                <table class="w-full text-sm"><tbody id="uniforms-table"></tbody></table>
-                <div class="mt-4 pt-4 border-t border-[#3c3836]">
-                  <div class="font-bold text-[#fabd2f] mb-2">Step 1: CPU Data</div>
-                  <div class="text-xs font-mono text-[#83a598]">
-                    <div id="debug-sphere-pos">Pos: 0,0,0</div>
-                    <div id="debug-sphere-col">Col: R,G,B</div>
-                  </div>
-                </div>
-              </div>
+  <body class="bg-[#1d2021] text-[#ebdbb2] overflow-hidden flex h-screen w-screen font-sans">
+
+    <!-- COL 1: Canvas & Overlay -->
+    <div class="relative flex-1 bg-black flex flex-col min-w-0">
+      <canvas id="canvas" class="flex-1 w-full h-full block cursor-crosshair"></canvas>
+      
+      <div class="absolute top-4 left-4 bg-black/70 p-3 rounded text-xs pointer-events-none select-none border border-[#3c3836]/50">
+          <div class="font-bold text-[#fe8019] mb-1 uppercase tracking-wide">Controls</div>
+          <div class="text-[#ebdbb2] space-y-1">
+            <div><span class="text-[#8ec07c]">Click Object</span> : Select</div>
+            <div><span class="text-[#8ec07c]">Drag Background</span> : Orbit Camera</div>
+            <div><span class="text-[#8ec07c]">WASD / ZQSD</span> : Move Camera</div>
+            <div class="mt-2 pt-2 border-t border-white/10 flex gap-3 text-[10px] text-gray-400">
+                <span>FPS: <span id="fps-counter" class="text-[#fabd2f]">60</span></span>
             </div>
           </div>
-        </div>
+      </div>
+
+      <div id="error-console" class="hidden absolute bottom-0 left-0 right-0 bg-red-900/90 text-white p-4 font-mono text-xs max-h-[200px] overflow-auto border-t border-red-500 z-50"></div>
+    </div>
+
+    <!-- COL 2: Code Editor -->
+    <div class="w-[25%] min-w-[300px] max-w-[800px] flex flex-col border-l border-[#3c3836] bg-[#282828]">
+      <div class="h-12 flex items-center justify-between px-3 bg-[#32302f] border-b border-[#3c3836] shrink-0">
+        <select id="shader-selector" class="bg-[#1d2021] border border-[#504945] text-xs rounded px-2 py-1 outline-none focus:border-[#fe8019] w-48 text-gray-300">
+          <option value="" disabled selected>Load Shader...</option>
+        </select>
+        <button id="compile-btn" class="bg-[#689d6a] hover:bg-[#8ec07c] text-[#1d2021] font-bold text-xs px-3 py-1.5 rounded transition-colors">
+          Recompile (Ctrl+S)
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-hidden relative group">
+        <textarea id="code-editor"></textarea>
       </div>
     </div>
-    <script>
-      CodeMirror.defineSimpleMode("wgsl", {
-        start: [
-          { regex: /\b(fn|let|var|const|if|else|for|return|struct)\b/, token: "keyword" },
-          { regex: /\b(vec2|vec3|vec4|f32|u32|mat4x4)\b/, token: "type" },
-          { regex: /\b(sin|cos|max|min|dot|cross|normalize|length|mix|pow|exp)\b/, token: "builtin" },
-          { regex: /@\w+/, token: "attribute" },
-          { regex: /\b\d+\.?\d*/, token: "number" },
-          { regex: /\/\/.*/, token: "comment" },
-        ]
-      });
-      const editor = CodeMirror.fromTextArea(document.getElementById("code-editor"), {
-        mode: "wgsl", theme: "gruvbox-dark-hard", lineNumbers: true, lineWrapping: true, tabSize: 2
-      });
 
-      const $ = (id) => document.getElementById(id);
-      let device, context, pipeline, bindGroup, uniformBuffer, sphereBuffer, sphereData;
-      let startTime = performance.now();
-      let shaders = {};
+    <!-- COL 3: Properties Panel -->
+    <div class="w-[380px] flex flex-col border-l border-[#3c3836] bg-[#1d2021] shrink-0">
+        <div class="h-12 flex items-center px-4 bg-[#32302f] border-b border-[#3c3836] font-bold text-[#fabd2f] text-sm shrink-0 uppercase tracking-wider">
+            Scene Inspector
+        </div>
+        
+        <!-- Global Controls -->
+        <div class="p-3 bg-[#282828] border-b border-[#3c3836] flex items-center justify-between">
+             <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="animate-toggle" class="w-4 h-4 rounded border-gray-600 text-[#fe8019] focus:ring-[#fe8019] bg-[#3c3836]">
+                <span class="text-xs font-bold text-[#fe8019]">ANIMATE (Physics)</span>
+             </label>
+             <button id="reset-cam-btn" class="bg-[#504945] hover:bg-[#665c54] text-white text-[10px] px-2 py-1 rounded transition-colors border border-[#3c3836]">
+                Reset Cam
+             </button>
+        </div>
 
-      const vertexShader = `
-        @vertex fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
-          var pos = array<vec2<f32>, 3>(vec2(-1., -1.), vec2(3., -1.), vec2(-1., 3.));
-          return vec4<f32>(pos[vi], 0., 1.);
-        }`;
+        <div class="flex-1 overflow-y-auto">
+            <div id="inspector-content" class="space-y-0"></div>
+            
+            <!-- Add Object Buttons -->
+            <div class="p-3 grid grid-cols-3 gap-2 border-t border-[#3c3836] bg-[#282828]">
+                <button onclick="addObj(0)" class="bg-[#3c3836] hover:bg-[#504945] text-xs py-1 rounded text-gray-300">+ Sphere</button>
+                <button onclick="addObj(1)" class="bg-[#3c3836] hover:bg-[#504945] text-xs py-1 rounded text-gray-300">+ Box</button>
+                <button onclick="addObj(2)" class="bg-[#3c3836] hover:bg-[#504945] text-xs py-1 rounded text-gray-300">+ Torus</button>
+            </div>
+        </div>
+    </div>
 
-      const commonStructs = `
-        struct Uniforms { resolution: vec2<f32>, time: f32, deltaTime: f32, mouse: vec4<f32>, frame: u32, _p1: u32, _p2: u32, _p3: u32 };
-        @group(0) @binding(0) var<uniform> uniforms: Uniforms;
+    <script type="module">
+      /**
+       * ROBUST RAYMARCHING ENGINE - PHYSICS & TORUS
+       */
+
+      // --- CONFIGURATION ---
+      const CONFIG = {
+        maxSpheres: 10,
+        maxBoxes: 10,
+        maxToruses: 10,
+        initialCamPos: { x: 0, y: 3, z: -6 },
+        moveSpeed: 5.0,
+        mouseSensitivity: 0.01,
+        bounds: 4.0 // Physics bounds
+      };
+
+      // UPDATED STRUCTURES (Added Torus)
+      const COMMON_WGSL = `
+        struct Uniforms {
+            resolution: vec2<f32>,
+            time: f32,
+            deltaTime: f32,
+            mouse: vec4<f32>,
+            frame: u32,
+            _pad1: f32, _pad2: f32, _pad3: f32,
+            cameraPos: vec3<f32>,
+            _pad4: f32,
+            selectedId: i32, 
+            _pad5: f32, _pad6: f32, _pad7: f32
+        };
+
         struct Sphere { pos: vec3<f32>, radius: f32, color: vec3<f32>, _pad: f32 };
-        struct SceneData { sphere: Sphere };
+        struct Box { pos: vec3<f32>, _pad1: f32, size: vec3<f32>, _pad2: f32, color: vec3<f32>, _pad3: f32 };
+        struct Torus { pos: vec3<f32>, r1: f32, r2: f32, _pad1: f32, color: vec3<f32>, _pad2: f32 };
+
+        struct SceneData {
+            spheres: array<Sphere, ${CONFIG.maxSpheres}>,
+            boxes: array<Box, ${CONFIG.maxBoxes}>,
+            toruses: array<Torus, ${CONFIG.maxToruses}>,
+            num_spheres: u32,
+            num_boxes: u32,
+            num_toruses: u32,
+            _padA: u32
+        };
+
+        @group(0) @binding(0) var<uniform> uniforms: Uniforms;
         @group(0) @binding(1) var<uniform> scene: SceneData;
       `;
 
-      async function initWebGPU() {
-        if (!navigator.gpu) return alert("WebGPU non supporté");
-        const adapter = await navigator.gpu.requestAdapter();
-        device = await adapter.requestDevice();
-        context = $("canvas").getContext("webgpu");
-        context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat() });
+      const VERTEX_WGSL = `@vertex fn vs_main(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> { var p=array<vec2<f32>,3>(vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.)); return vec4<f32>(p[vi],0.,1.); }`;
 
-        uniformBuffer = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        sphereBuffer = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-        sphereData = new Float32Array(8);
+      // --- APPLICATION STATE ---
+      // Added velocity (vx, vy, vz) for physics
+      const randVel = () => (Math.random() - 0.5) * 4.0;
+      
+      const state = {
+        spheres: [
+            { x: 0.0, y: 1.0, z: 0.0, r: 1.0, color: "#ff0000", vx: randVel(), vy: randVel(), vz: randVel() },
+            { x: -2.5, y: 0.5, z: 0.0, r: 0.7, color: "#0000ff", vx: randVel(), vy: randVel(), vz: randVel() }
+        ],
+        boxes: [
+            { x: 2.5, y: 0.75, z: 0.0, sx: 0.75, sy: 0.75, sz: 0.75, color: "#00ff00", vx: randVel(), vy: randVel(), vz: randVel() }
+        ],
+        toruses: [
+            { x: 0.0, y: 2.5, z: 0.0, r1: 1.0, r2: 0.2, color: "#ffff00", vx: randVel(), vy: randVel(), vz: randVel() }
+        ],
+        camera: { ...CONFIG.initialCamPos },
+        keys: {},
+        mouse: { x: 0, y: 0, click: 0 },
+        selection: { type: -1, index: -1 }, 
+        animate: false,
+        time: 0,
+        lastTime: 0,
+        shaders: {}
+      };
 
-        await loadShaders();
-        requestAnimationFrame(render);
-      }
+      const $ = (q) => document.querySelector(q);
 
-      async function compileShader(fragCode) {
-        const code = vertexShader + commonStructs + fragCode;
-        const module = device.createShaderModule({ code });
-        const info = await module.getCompilationInfo();
-        const errors = info.messages.filter(m => m.type === "error");
-        if (errors.length > 0) {
-          $("error-message").innerText = errors.map(e => `Ligne ${e.lineNum}: ${e.message}`).join("\n");
-          $("error-message").classList.remove("hidden");
-          return;
-        }
-        $("error-message").classList.add("hidden");
-        const layout = device.createBindGroupLayout({
-          entries: [
-            { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
-            { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } }
-          ]
-        });
-        pipeline = device.createRenderPipeline({
-          layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-          vertex: { module, entryPoint: "vs_main" },
-          fragment: { module, entryPoint: "fs_main", targets: [{ format: navigator.gpu.getPreferredCanvasFormat() }] },
-          primitive: { topology: "triangle-list" }
-        });
-        bindGroup = device.createBindGroup({
-          layout,
-          entries: [
-            { binding: 0, resource: { buffer: uniformBuffer } },
-            { binding: 1, resource: { buffer: sphereBuffer } }
-          ]
-        });
-      }
+      // --- UI MANAGER ---
+      const UI = {
+        editor: null,
+        init: () => {
+            CodeMirror.defineSimpleMode("wgsl", { start: [{regex:/\b(fn|let|var|const|if|else|for|return|struct|array)\b/,token:"keyword"},{regex:/\b(vec2|vec3|vec4|f32|u32|i32)\b/,token:"type"},{regex:/\b\d+\.?\d*/,token:"number"},{regex:/\/\/.*/,token:"comment"}] });
+            UI.editor = CodeMirror.fromTextArea($("#code-editor"), { mode: "wgsl", theme: "gruvbox-dark-hard", lineNumbers: true, tabSize: 2 });
+            
+            // Recompile shortcut
+            UI.editor.addKeyMap({ "Ctrl-S": () => Engine.recompile() });
 
-      function render() {
-        const time = (performance.now() - startTime) / 1000;
-        device.queue.writeBuffer(uniformBuffer, 0, new Float32Array([
-          $("canvas").width, $("canvas").height, time, 0, 0, 0, 0, 0, 0, 0, 0, 0
-        ]));
+            UI.renderInspector();
+            
+            $("#compile-btn").onclick = Engine.recompile;
+            $("#shader-selector").onchange = (e) => Engine.loadShader(e.target.value);
+            $("#reset-cam-btn").onclick = () => { state.camera = { ...CONFIG.initialCamPos }; };
+            $("#animate-toggle").onchange = (e) => { state.animate = e.target.checked; };
+            
+            window.addEventListener("keydown", e => state.keys[e.key.toLowerCase()] = true);
+            window.addEventListener("keyup", e => state.keys[e.key.toLowerCase()] = false);
+            
+            const cvs = $("#canvas");
+            cvs.addEventListener("mousedown", (e) => {
+                state.mouse.click = 1;
+                const rect = cvs.getBoundingClientRect();
+                Engine.pickObject(e.clientX - rect.left, e.clientY - rect.top);
+            });
+            window.addEventListener("mouseup", () => state.mouse.click = 0);
+            
+            cvs.addEventListener("mousemove", e => {
+                const rect = cvs.getBoundingClientRect();
+                state.mouse.x = e.clientX - rect.left;
+                state.mouse.y = e.clientY - rect.top;
 
-        sphereData[0] = Math.sin(time) * 1.5; 
-        sphereData[2] = Math.cos(time * 0.5);
-        sphereData[3] = 1.0;                  
-        sphereData[4] = 0.5 + 0.5 * Math.sin(time * 2.0); 
-        sphereData[5] = 0.5 + 0.5 * Math.cos(time);       
-        sphereData[6] = 0.8;                              
+                if (state.mouse.click === 1) {
+                    const dx = e.movementX * CONFIG.mouseSensitivity;
+                    const dy = e.movementY * CONFIG.mouseSensitivity;
+                    const x = state.camera.x; const z = state.camera.z;
+                    state.camera.x = x * Math.cos(-dx) - z * Math.sin(-dx);
+                    state.camera.z = x * Math.sin(-dx) + z * Math.cos(-dx);
+                    state.camera.y += dy * 2.0;
+                }
+            });
+        },
 
-        device.queue.writeBuffer(sphereBuffer, 0, sphereData);
+        renderInspector: () => {
+            const container = $("#inspector-content");
+            container.innerHTML = "";
+            
+            const createSection = (title, obj, i, type) => {
+                const isSelected = state.selection.type === type && state.selection.index === i;
+                const div = document.createElement("div");
+                div.className = `panel-section ${isSelected ? 'selected' : ''}`;
+                div.onclick = () => { state.selection = {type, index: i}; UI.renderInspector(); };
+                
+                // Common Pos inputs
+                const posInputs = `
+                    <div class="flex items-center gap-1 text-xs"><span class="text-[#83a598] font-bold w-4">P</span>
+                        <input type="number" step="0.1" value="${obj.x.toFixed(2)}" oninput="updateObj(${type},${i},'x',this.value)" class="bg-[#3c3836] rounded p-1 text-center w-full">
+                        <input type="number" step="0.1" value="${obj.y.toFixed(2)}" oninput="updateObj(${type},${i},'y',this.value)" class="bg-[#3c3836] rounded p-1 text-center w-full">
+                        <input type="number" step="0.1" value="${obj.z.toFixed(2)}" oninput="updateObj(${type},${i},'z',this.value)" class="bg-[#3c3836] rounded p-1 text-center w-full">
+                    </div>`;
+
+                let specificInputs = '';
+                if(type === 0) { // Sphere
+                    specificInputs = `<div class="pt-1"><div class="flex justify-between text-xs mb-1 text-gray-400"><span>Radius</span><span>${obj.r}</span></div>
+                        <input type="range" min="0.1" max="3.0" step="0.1" value="${obj.r}" oninput="updateObj(0,${i},'r',this.value)"></div>`;
+                } else if(type === 1) { // Box
+                    specificInputs = `<div class="flex items-center gap-1 text-xs mt-1"><span class="text-[#83a598] font-bold w-4">S</span>
+                        <input type="number" step="0.1" value="${obj.sx}" oninput="updateObj(1,${i},'sx',this.value)" class="bg-[#3c3836] rounded p-1 text-center w-full">
+                        <input type="number" step="0.1" value="${obj.sy}" oninput="updateObj(1,${i},'sy',this.value)" class="bg-[#3c3836] rounded p-1 text-center w-full">
+                        <input type="number" step="0.1" value="${obj.sz}" oninput="updateObj(1,${i},'sz',this.value)" class="bg-[#3c3836] rounded p-1 text-center w-full"></div>`;
+                } else { // Torus
+                    specificInputs = `<div class="pt-1"><div class="flex justify-between text-xs mb-1 text-gray-400"><span>Ring Radius</span><span>${obj.r1}</span></div>
+                        <input type="range" min="0.1" max="3.0" step="0.1" value="${obj.r1}" oninput="updateObj(2,${i},'r1',this.value)">
+                        <div class="flex justify-between text-xs mb-1 text-gray-400 mt-1"><span>Tube Radius</span><span>${obj.r2}</span></div>
+                        <input type="range" min="0.05" max="1.0" step="0.05" value="${obj.r2}" oninput="updateObj(2,${i},'r2',this.value)"></div>`;
+                }
+
+                div.innerHTML = `
+                    <div class="panel-title flex justify-between items-center"><span>${title}</span><div class="h-2 w-2 rounded-full" style="background:${obj.color}"></div></div>
+                    <div class="space-y-2">${posInputs}${specificInputs}
+                        <input type="color" value="${obj.color}" oninput="updateObj(${type},${i},'color',this.value)" class="w-full h-6 bg-transparent cursor-pointer rounded border border-[#504945] p-0.5 mt-1">
+                    </div>`;
+                container.appendChild(div);
+            }
+
+            state.spheres.forEach((s, i) => createSection(`Sphere ${i}`, s, i, 0));
+            state.boxes.forEach((b, i) => createSection(`Box ${i}`, b, i, 1));
+            state.toruses.forEach((t, i) => createSection(`Torus ${i}`, t, i, 2));
+        },
         
-        $("debug-sphere-pos").textContent = `Pos: ${sphereData[0].toFixed(2)}, 0.00, ${sphereData[2].toFixed(2)}`;
-        $("debug-sphere-col").textContent = `Col: ${sphereData[4].toFixed(2)}, ${sphereData[5].toFixed(2)}, ${sphereData[6].toFixed(2)}`;
-        $("uniforms-table").innerHTML = `<tr><td>Time</td><td>${time.toFixed(2)}s</td></tr>`;
-
-        if (pipeline) {
-          const encoder = device.createCommandEncoder();
-          const pass = encoder.beginRenderPass({
-            colorAttachments: [{
-              view: context.getCurrentTexture().createView(),
-              loadOp: "clear", clearValue: { r: 0, g: 0, b: 0, a: 1 }, storeOp: "store"
-            }]
-          });
-          pass.setPipeline(pipeline);
-          pass.setBindGroup(0, bindGroup);
-          pass.draw(3);
-          pass.end();
-          device.queue.submit([encoder.finish()]);
-        }
-        requestAnimationFrame(render);
-      }
-
-      async function loadShaders() {
-        try {
-          const res = await fetch("shaders/manifest.json");
-          const manifest = await res.json();
-          const selector = $("shader-selector");
-          for (const s of manifest.shaders) {
-            const txt = await (await fetch(`shaders/${s.file}`)).text();
-            shaders[s.file] = txt;
-            const opt = document.createElement("option");
-            opt.value = s.file; opt.innerText = s.name;
-            selector.appendChild(opt);
-          }
-          if (manifest.shaders.length > 0) {
-            editor.setValue(shaders[manifest.shaders[0].file]);
-            compileShader(shaders[manifest.shaders[0].file]);
-            selector.value = manifest.shaders[0].file;
-          }
-        } catch (e) { console.error(e); }
-      }
-
-      $("compile-btn").onclick = () => compileShader(editor.getValue());
-      $("shader-selector").onchange = (e) => {
-        if(shaders[e.target.value]) {
-          editor.setValue(shaders[e.target.value]);
-          compileShader(shaders[e.target.value]);
+        showError: (msg) => {
+            const el = $("#error-console");
+            if (el) { if (msg) { el.innerText = msg; el.classList.remove("hidden"); } else { el.classList.add("hidden"); } }
         }
       };
-      window.onresize = () => {
-        const dpr = devicePixelRatio || 1;
-        $("canvas").width = $("canvas").clientWidth * dpr;
-        $("canvas").height = $("canvas").clientHeight * dpr;
+
+      // Global Helpers
+      window.updateObj = (type, idx, prop, val) => {
+         const arr = type === 0 ? state.spheres : (type === 1 ? state.boxes : state.toruses);
+         if(prop !== 'color') val = parseFloat(val);
+         arr[idx][prop] = val;
+         if(prop === 'r' || prop === 'r1' || prop === 'r2') UI.renderInspector(); 
       };
-      initWebGPU();
-      window.onresize();
+
+      window.addObj = (type) => {
+          if (type === 0 && state.spheres.length < CONFIG.maxSpheres) state.spheres.push({ x: 0, y: 2, z: 0, r: 0.5, color: "#ffffff", vx: randVel(), vy: randVel(), vz: randVel() });
+          else if (type === 1 && state.boxes.length < CONFIG.maxBoxes) state.boxes.push({ x: 0, y: 2, z: 0, sx: 0.5, sy: 0.5, sz: 0.5, color: "#ffffff", vx: randVel(), vy: randVel(), vz: randVel() });
+          else if (type === 2 && state.toruses.length < CONFIG.maxToruses) state.toruses.push({ x: 0, y: 2, z: 0, r1: 0.8, r2: 0.2, color: "#ffffff", vx: randVel(), vy: randVel(), vz: randVel() });
+          UI.renderInspector();
+      };
+
+      // --- WEB GPU ENGINE ---
+      const Engine = {
+        device: null, context: null, pipeline: null, bindGroup: null, buffers: {},
+
+        init: async () => {
+            if (!navigator.gpu) return alert("WebGPU not supported");
+            const adapter = await navigator.gpu.requestAdapter();
+            Engine.device = await adapter.requestDevice();
+            Engine.context = $("#canvas").getContext("webgpu");
+            Engine.context.configure({ device: Engine.device, format: navigator.gpu.getPreferredCanvasFormat() });
+
+            Engine.buffers.uniforms = Engine.device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            // Increased scene buffer size to accommodate Toruses (approx 1.5kb needed, 2048 is safe)
+            Engine.buffers.scene = Engine.device.createBuffer({ size: 2048, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+
+            await Engine.loadManifest();
+            requestAnimationFrame(Engine.loop);
+        },
+
+        loadShader: (filename) => {
+            if(state.shaders[filename]) {
+                UI.editor.setValue(state.shaders[filename]);
+                Engine.recompile();
+            }
+        },
+
+        // Physics Logic
+        physicsTick: (dt) => {
+            if (!state.animate) return;
+            const b = CONFIG.bounds;
+            
+            const updateArr = (arr) => {
+                arr.forEach(obj => {
+                    // Update Pos
+                    obj.x += obj.vx * dt;
+                    obj.y += obj.vy * dt;
+                    obj.z += obj.vz * dt;
+
+                    // Bounds Bounce (Simple Box Room)
+                    if (obj.x > b) { obj.x = b; obj.vx *= -1; }
+                    if (obj.x < -b) { obj.x = -b; obj.vx *= -1; }
+                    if (obj.y > b*1.5) { obj.y = b*1.5; obj.vy *= -1; }
+                    if (obj.y < 0.5) { obj.y = 0.5; obj.vy *= -1; } // Floor collision
+                    if (obj.z > b) { obj.z = b; obj.vz *= -1; }
+                    if (obj.z < -b) { obj.z = -b; obj.vz *= -1; }
+                });
+            };
+            
+            updateArr(state.spheres);
+            updateArr(state.boxes);
+            updateArr(state.toruses);
+            
+            // Update UI periodically if dragging sliders isn't happening (simplified: just do it if visible)
+            // Ideally we don't rebuild DOM every frame, so we skip UI refresh here for perf.
+            // But we need to update values if they are displayed. For now, visual update is in Canvas.
+        },
+
+        pickObject: (mx, my) => {
+            const cvs = $("#canvas");
+            const aspect = cvs.width / cvs.height;
+            const uv = { x: (mx/cvs.width - 0.5)*aspect, y: -(my/cvs.height - 0.5) };
+            
+            const ro = state.camera;
+            const fwd = normalize(sub({x:0,y:0,z:0}, ro));
+            const right = normalize(cross(fwd, {x:0,y:1,z:0}));
+            const up = cross(right, fwd);
+            const rd = normalize(add(add(scale(right, uv.x), scale(up, uv.y)), scale(fwd, 1.5)));
+
+            let bestT = Infinity;
+            let sel = { type: -1, index: -1 };
+
+            state.spheres.forEach((s, i) => {
+                const oc = sub(ro, s); const b = dot(oc, rd); const c = dot(oc, oc) - s.r*s.r; const h = b*b - c;
+                if(h > 0) { const t = -b - Math.sqrt(h); if(t > 0 && t < bestT) { bestT = t; sel = { type: 0, index: i }; } }
+            });
+
+            state.boxes.forEach((b, i) => {
+                const r = Math.max(b.sx, Math.max(b.sy, b.sz));
+                const oc = sub(ro, b); const bVal = dot(oc, rd); const c = dot(oc, oc) - r*r;
+                if(bVal*bVal - c > 0) { const t = -bVal - Math.sqrt(bVal*bVal - c); if(t > 0 && t < bestT) { bestT = t; sel = { type: 1, index: i }; } }
+            });
+            
+            state.toruses.forEach((t, i) => {
+                const r = t.r1 + t.r2; // Approx bounding sphere
+                const oc = sub(ro, t); const bVal = dot(oc, rd); const c = dot(oc, oc) - r*r;
+                if(bVal*bVal - c > 0) { const tDist = -bVal - Math.sqrt(bVal*bVal - c); if(tDist > 0 && tDist < bestT) { bestT = tDist; sel = { type: 2, index: i }; } }
+            });
+
+            state.selection = sel;
+            UI.renderInspector();
+        },
+
+        loadManifest: async () => {
+            try {
+                const res = await fetch("shaders/manifest.json");
+                const manifest = await res.json();
+                const selector = $("#shader-selector");
+                selector.innerHTML = "";
+                for(const s of manifest.shaders) {
+                    const opt = document.createElement("option");
+                    opt.value = s.file; opt.innerText = s.name;
+                    selector.appendChild(opt);
+                    state.shaders[s.file] = await (await fetch(`shaders/${s.file}`)).text();
+                }
+                if (manifest.shaders.length > 0) {
+                    selector.value = manifest.shaders[0].file;
+                    UI.editor.setValue(state.shaders[manifest.shaders[0].file]);
+                    Engine.recompile();
+                }
+            } catch (e) { console.error(e); }
+        },
+
+        recompile: async () => {
+            const userCode = UI.editor.getValue();
+            const fullShader = COMMON_WGSL + VERTEX_WGSL + userCode;
+            UI.showError(null);
+
+            const module = Engine.device.createShaderModule({ code: fullShader });
+            const info = await module.getCompilationInfo();
+            const errors = info.messages.filter(m => m.type === "error");
+            if (errors.length > 0) {
+                const offset = (COMMON_WGSL.match(/\n/g)||[]).length + (VERTEX_WGSL.match(/\n/g)||[]).length;
+                UI.showError(errors.map(e => `Line ${e.lineNum - offset}: ${e.message}`).join("\n"));
+                return;
+            }
+
+            const layout = Engine.device.createBindGroupLayout({
+                entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
+                          { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } }]
+            });
+
+            Engine.pipeline = Engine.device.createRenderPipeline({
+                layout: Engine.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+                vertex: { module, entryPoint: "vs_main" },
+                fragment: { module, entryPoint: "fs_main", targets: [{ format: navigator.gpu.getPreferredCanvasFormat() }] },
+                primitive: { topology: "triangle-list" }
+            });
+
+            Engine.bindGroup = Engine.device.createBindGroup({
+                layout,
+                entries: [{ binding: 0, resource: { buffer: Engine.buffers.uniforms } },
+                          { binding: 1, resource: { buffer: Engine.buffers.scene } }]
+            });
+        },
+
+        updateBuffers: (dt, time) => {
+            const uData = new Float32Array(64); 
+            const cvs = $("#canvas");
+            uData[0] = cvs.width; uData[1] = cvs.height; uData[2] = time; uData[3] = dt;
+            uData[4] = state.mouse.x; uData[5] = state.mouse.y; uData[6] = state.mouse.click;
+            uData[12] = state.camera.x; uData[13] = state.camera.y; uData[14] = state.camera.z;
+            
+            const uInt = new Int32Array(uData.buffer);
+            if(state.selection.type === -1) uInt[15] = -1;
+            else if(state.selection.type === 0) uInt[15] = state.selection.index; // Sphere: 0-9
+            else if(state.selection.type === 1) uInt[15] = 10 + state.selection.index; // Box: 10-19
+            else uInt[15] = 20 + state.selection.index; // Torus: 20-29
+
+            Engine.device.queue.writeBuffer(Engine.buffers.uniforms, 0, uData);
+
+            // SCENE BUFFER (2048 bytes)
+            const sData = new ArrayBuffer(2048);
+            const view = new DataView(sData);
+            
+            // Spheres (Offset 0)
+            state.spheres.forEach((s, i) => {
+                const off = i * 32;
+                const rgb = hexToRgb(s.color);
+                view.setFloat32(off, s.x, true); view.setFloat32(off+4, s.y, true); view.setFloat32(off+8, s.z, true);
+                view.setFloat32(off+12, s.r, true);
+                view.setFloat32(off+16, rgb.r, true); view.setFloat32(off+20, rgb.g, true); view.setFloat32(off+24, rgb.b, true);
+            });
+
+            // Boxes (Offset 10 * 32 = 320)
+            const boxStart = CONFIG.maxSpheres * 32;
+            state.boxes.forEach((b, i) => {
+                const off = boxStart + i * 48;
+                const rgb = hexToRgb(b.color);
+                view.setFloat32(off, b.x, true); view.setFloat32(off+4, b.y, true); view.setFloat32(off+8, b.z, true);
+                view.setFloat32(off+16, b.sx, true); view.setFloat32(off+20, b.sy, true); view.setFloat32(off+24, b.sz, true);
+                view.setFloat32(off+32, rgb.r, true); view.setFloat32(off+36, rgb.g, true); view.setFloat32(off+40, rgb.b, true);
+            });
+            
+            // Toruses (Offset 320 + 10 * 48 = 800)
+            const torusStart = boxStart + CONFIG.maxBoxes * 48;
+            state.toruses.forEach((t, i) => {
+                const off = torusStart + i * 48; // 48 bytes struct like box
+                const rgb = hexToRgb(t.color);
+                view.setFloat32(off, t.x, true); view.setFloat32(off+4, t.y, true); view.setFloat32(off+8, t.z, true);
+                view.setFloat32(off+12, t.r1, true); view.setFloat32(off+16, t.r2, true);
+                view.setFloat32(off+32, rgb.r, true); view.setFloat32(off+36, rgb.g, true); view.setFloat32(off+40, rgb.b, true);
+            });
+
+            // Counts
+            const countStart = torusStart + (CONFIG.maxToruses * 48);
+            view.setUint32(countStart, state.spheres.length, true);
+            view.setUint32(countStart+4, state.boxes.length, true);
+            view.setUint32(countStart+8, state.toruses.length, true);
+
+            Engine.device.queue.writeBuffer(Engine.buffers.scene, 0, sData);
+        },
+
+        loop: (now) => {
+            const t = now / 1000;
+            const dt = t - state.lastTime;
+            state.lastTime = t;
+            
+            const fpsEl = $("#fps-counter");
+            if (fpsEl) fpsEl.innerText = Math.round(1/dt);
+            
+            Engine.physicsTick(dt); // Update positions if animating
+
+            const speed = CONFIG.moveSpeed * dt;
+            if (state.keys['w'] || state.keys['z']) state.camera.z += speed;
+            if (state.keys['s']) state.camera.z -= speed;
+            if (state.keys['a'] || state.keys['q']) state.camera.x -= speed;
+            if (state.keys['d']) state.camera.x += speed;
+
+            const cvs = $("#canvas");
+            if (cvs && (cvs.width !== cvs.clientWidth || cvs.height !== cvs.clientHeight)) {
+                cvs.width = Math.max(1, cvs.clientWidth); cvs.height = Math.max(1, cvs.clientHeight);
+            }
+            if (!cvs || cvs.width === 0 || cvs.height === 0) return requestAnimationFrame(Engine.loop);
+
+            Engine.updateBuffers(dt, t);
+            if (Engine.pipeline && Engine.bindGroup) {
+                const encoder = Engine.device.createCommandEncoder();
+                const pass = encoder.beginRenderPass({
+                    colorAttachments: [{ view: Engine.context.getCurrentTexture().createView(), loadOp: "clear", clearValue: { r: 0, g: 0, b: 0, a: 1 }, storeOp: "store" }]
+                });
+                pass.setPipeline(Engine.pipeline);
+                pass.setBindGroup(0, Engine.bindGroup);
+                pass.draw(3);
+                pass.end();
+                Engine.device.queue.submit([encoder.finish()]);
+            }
+            // Update inputs if animating (to see sliders move)
+            if (state.animate && Math.floor(t*10)%5 === 0) UI.renderInspector(); 
+            
+            requestAnimationFrame(Engine.loop);
+        }
+      };
+
+      const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
+      const add=(a,b)=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});
+      const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+      const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
+      const scale=(v,s)=>({x:v.x*s,y:v.y*s,z:v.z*s});
+      const normalize=v=>{const l=Math.sqrt(dot(v,v));return{x:v.x/l,y:v.y/l,z:v.z/l};};
+      function hexToRgb(hex) { const i = parseInt(hex.slice(1), 16); return { r: ((i >> 16) & 255) / 255, g: ((i >> 8) & 255) / 255, b: (i & 255) / 255 }; }
+
+      UI.init();
+      Engine.init();
     </script>
   </body>
 </html>

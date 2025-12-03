@@ -1,0 +1,14 @@
+{
+  "shaders": [
+    {
+      "file": "modele_vierge.wgsl",
+      "name": "Nouveau Shader (Vierge)",
+      "description": "Point de départ propre avec l'architecture pérenne"
+    },
+    {
+      "file": "raymarch_clean.wgsl",
+      "name": "Démo Complète (Step 5)",
+      "description": "Exemple complet utilisant les nouvelles structures"
+    }
+  ]
+}
