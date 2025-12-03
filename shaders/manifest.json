@@ -6,7 +6,7 @@
       "description": "Point de départ propre avec l'architecture pérenne"
     },
     {
-      "file": "raymarch_clean.wgsl",
+      "file": "raymarch.wgsl",
       "name": "Démo Complète (Step 5)",
       "description": "Exemple complet utilisant les nouvelles structures"
     }
